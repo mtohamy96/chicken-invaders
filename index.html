@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="الفراخ">
+<meta name="theme-color" content="#070a16">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>غزو الفراخ</title>
+<style>
+:root{--bg:#070a16;--fg:#e8ecff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{height:100%;margin:0;overscroll-behavior:none}
+body{background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+#wrap{position:relative;height:min(88vh,820px);height:min(94dvh,820px);aspect-ratio:9/16;max-width:100vw;border-radius:14px;overflow:hidden;box-shadow:0 0 30px rgba(80,120,255,.35)}
+canvas{width:100%;height:100%;display:block;touch-action:none}
+#mb{position:absolute;left:10px;bottom:10px;padding:12px 16px;font-size:1.1rem;border:0;border-radius:14px;background:#ff8a2b;color:#fff;font-weight:700;opacity:.92}
+p{margin:0;font-size:.75rem;opacity:.7}
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="c" width="360" height="640"></canvas><button id="mb">🚀 صاروخ ×<span id="mc">2</span></button></div>
+<p>اسحبي الإصبع لتحريك الطيارة (النار تلقائية) · كيبورد: الأسهم + M للصاروخ · F5 تخطي · F6 حياة · F7 قوة · F8 صواريخ</p>
+<script>
+addEventListener('contextmenu',e=>e.preventDefault());
+const cv=document.getElementById('c'),ctx=cv.getContext('2d'),W=360,H=640;
+const PL=['المريخ','المشتري','زحل','أورانوس','نبتون'],PC=['#7a2e1d','#8a6a3c','#8c7d4a','#2c6f7a','#2a3f8f'];
+const WC={r:'#ff4d3a',y:'#ffe14d',g:'#5dff7a'};
+let best=0;try{best=+localStorage.getItem('ciBest2')||0}catch(e){}
+let st='ready',ship,en,bul,egg,gift,met,fx,boss,score,lives,planet,stage,wt,lvl,mis,fire,fxo,fyo,fdir,msg,msgT,beltT,overAt=0,mtimer=0;
+const stars=Array.from({length:60},()=>({x:Math.random()*W,y:Math.random()*H,s:.5+Math.random()*2}));
+function newGame(){ship={x:W/2,y:H-100,tx:W/2,ty:H-100,inv:90};bul=[];egg=[];gift=[];met=[];fx=[];boss=null;en=[];score=0;lives=3;planet=0;stage=0;wt='r';lvl=1;mis=2;fire=0;beltT=0;nextStage()}
+function nextStage(){
+  stage++;if(stage>10){stage=1;planet++}
+  en=[];boss=null;met=[];beltT=0;egg=[];
+  msg=PL[planet%5]+' · المرحلة '+stage+'/10';msgT=110;
+  if(stage===5){msg='⚠️ حزام الكويكبات';beltT=800}
+  else if(stage===10){const h=80+planet*30;boss={x:W/2,y:-120,hp:h,max:h,dir:1,t:0,hit:0};msg='👑 وحش الدجاج!'}
+  else{
+    const cols=6+(stage%2),rows=Math.min(5,2+Math.floor(stage/3)+Math.floor(planet/2));
+    for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){const duck=r%3===2&&(stage>2||planet>0);en.push({gx:c*44,gy:r*38,hp:duck?2+(planet>1):1,duck,hit:0})}
+    fxo=(W-cols*44)/2+10;fyo=-rows*40;fdir=1;
+  }
+}
+const keys={};
+addEventListener('keydown',e=>{
+  keys[e.code]=1;
+  if(['F5','F6','F7','F8'].includes(e.code)){e.preventDefault();if(st==='play'){
+    if(e.code==='F5'){en=[];boss=null;beltT=0;met=[]}if(e.code==='F6')lives=Math.min(6,lives+1);
+    if(e.code==='F7')lvl=Math.min(6,lvl+1);if(e.code==='F8')mis+=5}}
+  if(e.code==='KeyM'||e.code==='Enter')launch();if(st!=='play'&&e.code==='Space')start()});
+addEventListener('keyup',e=>keys[e.code]=0);
+function start(){if(st==='ready'||(st==='over'&&performance.now()-overAt>600)){newGame();st='play'}}
+function pos(e){const r=cv.getBoundingClientRect();ship.tx=(e.clientX-r.left)/r.width*W;ship.ty=(e.clientY-r.top)/r.height*H-60}
+cv.addEventListener('pointerdown',e=>{if(st!=='play')start();else pos(e);cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{if(st==='play'&&(e.buttons||e.pointerType==='mouse'))pos(e)});
+const mb=document.getElementById('mb');
+mb.addEventListener('pointerdown',e=>{e.stopPropagation();e.preventDefault();launch()});
+function launch(){
+  if(st!=='play'||mis<=0)return;mis--;
+  const mx=ship.x,my=Math.max(120,ship.y-180);
+  fx.push({x:mx,y:my,r:10,max:160});
+  for(const n of en){if(Math.hypot(n.ex-mx,n.ey-my)<160){n.hp-=4;n.hit=6}}
+  if(boss&&Math.hypot(boss.x-mx,boss.y-my)<220){boss.hp-=14;boss.hit=8}
+  met.forEach(m=>{if(Math.hypot(m.x-mx,m.y-my)<160)m.hp=0});
+  egg=egg.filter(g=>Math.hypot(g.x-mx,g.y-my)>160);
+}
+function shoot(){
+  const y=ship.y-18;
+  if(wt==='r'){const n=[1,2,3,3,5,5][lvl-1],sp=lvl>=3?.15:.06;
+    for(let i=0;i<n;i++){const a=(i-(n-1)/2)*sp;bul.push({x:ship.x+(n===2?(i?8:-8):0),y,vx:Math.sin(a)*9,vy:-Math.cos(a)*9,col:WC.r,w:4,l:14})}}
+  else if(wt==='y'){const n=[1,1,2,2,3,3][lvl-1];
+    for(let i=0;i<n;i++)bul.push({x:ship.x+(i-(n-1)/2)*14,y,vx:0,vy:-15,col:WC.y,w:5,l:34,pierce:1,h:new Set()})}
+  else{const n=[1,2,2,3,3,4][lvl-1];
+    for(let i=0;i<n;i++)bul.push({ox:ship.x,x:ship.x,y,vx:0,vy:-8,ph:i*6.283/n,age:0,amp:10+lvl*4,col:WC.g,w:8,l:9})}
+}
+function lose(){
+  lives--;ship.inv=140;fx.push({x:ship.x,y:ship.y,r:5,max:55});lvl=Math.max(1,lvl-1);
+  if(lives<=0){st='over';overAt=performance.now();if(score>best){best=score;try{localStorage.setItem('ciBest2',best)}catch(e){}}}
+}
+function drops(x,y,big){
+  if(big||Math.random()<.15)gift.push({x,y,t:'rgy'[Math.random()*3|0],k:'g'});
+  if(big||Math.random()<.11)gift.push({x:x+(big?20:0),y,k:'d'});
+}
+function update(k,t){
+  const dif=planet*10+stage;
+  if(keys.ArrowLeft)ship.tx-=7*k;if(keys.ArrowRight)ship.tx+=7*k;if(keys.ArrowUp)ship.ty-=7*k;if(keys.ArrowDown)ship.ty+=7*k;
+  ship.tx=Math.max(20,Math.min(W-20,ship.tx));ship.ty=Math.max(H*.35,Math.min(H-40,ship.ty));
+  ship.x+=(ship.tx-ship.x)*Math.min(1,.35*k);ship.y+=(ship.ty-ship.y)*Math.min(1,.35*k);
+  if(ship.inv>0)ship.inv-=k;
+  fire-=k;if(fire<=0){shoot();fire=wt==='y'?16:wt==='g'?12:(lvl>=4?9:13)}
+  // chickens
+  if(en.length){
+    let minX=1e9,maxX=-1e9;for(const n of en){minX=Math.min(minX,n.gx);maxX=Math.max(maxX,n.gx)}
+    fxo+=fdir*(1+dif*.04+(1-en.length/35)*.6)*k;
+    if(fxo+minX<14)fdir=1;if(fxo+maxX>W-44)fdir=-1;
+    fyo+=fyo<50?.5*k:.03*k;
+  }
+  for(const n of en){
+    n.ex=fxo+n.gx;n.ey=fyo+n.gy+Math.sin(t/400+n.gx)*4;
+    if(Math.random()<(.0006+dif*.00004)*k&&n.ey>0)egg.push({x:n.ex,y:n.ey+14,vx:0,vy:2.4+dif*.03});
+    if(n.hit>0)n.hit-=k;
+    if(n.ey>ship.y-24&&Math.abs(n.ex-ship.x)<26&&ship.inv<=0)lose();
+  }
+  // boss
+  if(boss){
+    boss.t+=k;boss.y+=(95-boss.y)*.03*k;boss.x+=boss.dir*(1.6+planet*.2)*k;
+    if(boss.x>W-70)boss.dir=-1;if(boss.x<70)boss.dir=1;if(boss.hit>0)boss.hit-=k;
+    if(boss.t%Math.max(35,70-planet*6)<k&&boss.y>40){const n=3+Math.min(4,planet);
+      for(let i=0;i<n;i++)egg.push({x:boss.x,y:boss.y+50,vx:(i-(n-1)/2)*.9,vy:2.8})}
+  }
+  // meteors
+  const rate=beltT>0?.08:(dif>3?.004:0);
+  if(Math.random()<rate*k)met.push({x:Math.random()*W,y:-30,vx:(Math.random()-.5)*1.4,vy:2+Math.random()*2+dif*.02,r:12+Math.random()*12,hp:2,rot:0});
+  for(const m of met){m.x+=m.vx*k;m.y+=m.vy*k;m.rot+=.04*k;
+    if(m.hp>0&&ship.inv<=0&&Math.hypot(m.x-ship.x,m.y-ship.y)<m.r+14){m.hp=0;lose()}}
+  // bullets
+  for(const b of bul){
+    if(b.ph!==undefined){b.age+=k;b.x=b.ox+Math.sin(b.age*.22+b.ph)*b.amp}else b.x+=b.vx*k;
+    b.y+=b.vy*k;
+    const hitOnce=o=>!(b.pierce&&b.h.has(o))&&(b.pierce&&b.h.add(o),true);
+    for(const n of en)if(n.hp>0&&Math.abs(b.x-n.ex)<18&&Math.abs(b.y-n.ey)<18&&hitOnce(n)){n.hp--;n.hit=5;if(!b.pierce){b.y=-99;break}}
+    if(boss&&Math.abs(b.x-boss.x)<62&&Math.abs(b.y-boss.y)<55&&hitOnce(boss)){boss.hp--;boss.hit=3;score+=2;if(!b.pierce)b.y=-99}
+    for(const m of met)if(m.hp>0&&Math.hypot(b.x-m.x,b.y-m.y)<m.r+4&&hitOnce(m)){m.hp--;if(!b.pierce)b.y=-99}
+  }
+  bul=bul.filter(b=>b.y>-40);
+  for(const n of en)if(n.hp<=0&&!n.dead){n.dead=1;score+=n.duck?20:10;fx.push({x:n.ex,y:n.ey,r:4,max:28});drops(n.ex,n.ey)}
+  en=en.filter(n=>!n.dead);
+  for(const m of met)if(m.hp<=0&&!m.dead){m.dead=1;score+=5;fx.push({x:m.x,y:m.y,r:4,max:m.r+14})}
+  met=met.filter(m=>!m.dead&&m.y<H+40);
+  if(boss&&boss.hp<=0){score+=500;for(let i=0;i<4;i++)fx.push({x:boss.x+(Math.random()-.5)*90,y:boss.y+(Math.random()-.5)*80,r:5,max:60});
+    drops(boss.x-20,boss.y,1);drops(boss.x+20,boss.y,1);lives=Math.min(6,lives+1);boss=null}
+  // eggs, gifts
+  for(const g of egg){g.x+=g.vx*k;g.y+=g.vy*k;if(ship.inv<=0&&Math.hypot(g.x-ship.x,g.y-ship.y)<18){g.y=H+99;lose()}}
+  egg=egg.filter(g=>g.y<H-10);
+  for(const g of gift){g.y+=2*k;if(Math.hypot(g.x-ship.x,g.y-ship.y)<28){g.y=H+99;score+=25;
+    if(g.k==='d'){mis++;msg='🍗 صاروخ إضافي';}
+    else if(g.t===wt){lvl=Math.min(6,lvl+1);msg='زيادة قوة السلاح ⬆';}
+    else{wt=g.t;msg='سلاح جديد!';}
+    msgT=60}}
+  gift=gift.filter(g=>g.y<H);
+  for(const f of fx)f.r+=(f.max-f.r)*.2*k+1;
+  fx=fx.filter(f=>f.r<f.max-1);
+  if(msgT>0)msgT-=k;
+  // progress
+  if(st==='play'){
+    if(stage===5){beltT-=k;if(beltT<=0&&met.length<2)nextStage()}
+    else if(en.length===0&&!boss)nextStage();
+  }
+  document.getElementById('mc').textContent=mis;
+}
+function emo(s,x,y,size){ctx.font=size+'px serif';ctx.fillText(s,x,y)}
+function draw(k){
+  ctx.fillStyle='#070a16';ctx.fillRect(0,0,W,H);
+  if(ship){ctx.fillStyle=PC[planet%5];ctx.globalAlpha=.55;ctx.beginPath();ctx.arc(W/2,H+430,520,0,7);ctx.fill();ctx.globalAlpha=1}
+  ctx.fillStyle='#fff';
+  for(const s of stars){s.y+=s.s*.6*k;if(s.y>H)s.y=0;ctx.globalAlpha=.4+s.s/4;ctx.fillRect(s.x,s.y,s.s,s.s)}
+  ctx.globalAlpha=1;ctx.textAlign='center';ctx.textBaseline='middle';
+  if(!ship)return;
+  for(const m of met){ctx.save();ctx.translate(m.x,m.y);ctx.rotate(m.rot);ctx.fillStyle='#8a8478';ctx.beginPath();ctx.arc(0,0,m.r,0,7);ctx.fill();ctx.fillStyle='#5f5a51';ctx.beginPath();ctx.arc(m.r*.3,-m.r*.2,m.r*.3,0,7);ctx.fill();ctx.restore()}
+  for(const n of en){ctx.globalAlpha=n.hit>0?.5:1;emo(n.duck?'🦆':'🐔',n.ex,n.ey,32)}ctx.globalAlpha=1;
+  if(boss){ctx.globalAlpha=boss.hit>0?.6:1;emo('🐔',boss.x,boss.y,130);ctx.globalAlpha=1;
+    ctx.fillStyle='#400';ctx.fillRect(60,34,W-120,8);ctx.fillStyle='#f33';ctx.fillRect(60,34,(W-120)*Math.max(0,boss.hp/boss.max),8)}
+  for(const g of egg)emo('🥚',g.x,g.y,18);
+  for(const g of gift){
+    if(g.k==='d')emo('🍗',g.x,g.y,26);
+    else{ctx.fillStyle=WC[g.t];ctx.fillRect(g.x-11,g.y-11,22,22);ctx.fillStyle='rgba(255,255,255,.85)';ctx.fillRect(g.x-2,g.y-11,4,22);ctx.fillRect(g.x-11,g.y-2,22,4)}}
+  for(const b of bul){ctx.fillStyle=b.col;ctx.fillRect(b.x-b.w/2,b.y-b.l/2,b.w,b.l)}
+  if(st==='play'&&(ship.inv<=0||Math.floor(ship.inv/5)%2===0)){
+    ctx.save();ctx.translate(ship.x,ship.y);
+    ctx.fillStyle='#8fb4ff';ctx.beginPath();ctx.moveTo(0,-24);ctx.lineTo(10,0);ctx.lineTo(28,16);ctx.lineTo(10,12);ctx.lineTo(0,20);ctx.lineTo(-10,12);ctx.lineTo(-28,16);ctx.lineTo(-10,0);ctx.closePath();ctx.fill();
+    ctx.fillStyle=WC[wt];ctx.beginPath();ctx.ellipse(0,-4,5,10,0,0,7);ctx.fill();
+    ctx.fillStyle='#ff9a3c';ctx.beginPath();ctx.moveTo(-5,20);ctx.lineTo(0,32+Math.random()*8);ctx.lineTo(5,20);ctx.fill();
+    ctx.restore();
+  }
+  for(const f of fx){ctx.strokeStyle='rgba(255,170,60,'+(1-f.r/f.max)+')';ctx.lineWidth=4;ctx.beginPath();ctx.arc(f.x,f.y,f.r,0,7);ctx.stroke()}
+  ctx.fillStyle='#fff';ctx.font='bold 15px system-ui,Arial';ctx.textAlign='right';
+  ctx.fillText('النتيجة: '+score,W-10,18);
+  ctx.textAlign='left';ctx.fillText('❤️'.repeat(Math.max(0,lives)),10,18);
+  ctx.fillStyle=WC[wt];ctx.fillRect(10,30,10+lvl*8,6);
+  ctx.fillStyle='#fff';ctx.textAlign='center';
+  if(msgT>0&&st==='play'){ctx.font='bold 24px system-ui,Arial';ctx.fillText(msg,W/2,H/2-40)}
+}
+function overlay(a,b,c){
+  ctx.fillStyle='rgba(0,0,0,.65)';ctx.fillRect(0,0,W,H);ctx.fillStyle='#fff';ctx.textAlign='center';
+  ctx.font='bold 32px system-ui,Arial';ctx.fillText(a,W/2,H/2-60);
+  ctx.font='17px system-ui,Arial';ctx.fillText(b,W/2,H/2-10);ctx.fillText(c,W/2,H/2+24);
+}
+let last=0;
+function loop(t){
+  const k=Math.min(2.5,(t-last)/16.67||1);last=t;
+  if(st==='play')update(k,t);
+  draw(k);
+  if(st==='ready')overlay('🐔 غزو الفراخ 🦆','المسي الشاشة للبدء','٣ أسلحة · صواريخ 🍗 · وحش في آخر كل كوكب');
+  if(st==='over')overlay('انتهت اللعبة',''+PL[planet%5]+' · المرحلة '+stage+' · النتيجة '+score,'الأفضل: '+best+' · المسي للعب تاني');
+  requestAnimationFrame(loop);
+}
+ship={x:W/2,y:H-100,tx:W/2,ty:H-100,inv:0};en=[];bul=[];egg=[];gift=[];met=[];fx=[];score=0;lives=3;planet=0;stage=1;wt='r';lvl=1;mis=2;
+requestAnimationFrame(loop);
+if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+</script>
+</body>
+</html>
